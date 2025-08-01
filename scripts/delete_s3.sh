@@ -1,0 +1,2 @@
+export AWS_PROFILE=ali-individual-profile                                                                                                    
+aws s3 rm s3://jimmy-mlops-demo-bucket-001/data/raw/predictions.csv

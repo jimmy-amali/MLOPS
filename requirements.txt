@@ -1,0 +1,2 @@
+s3fs #interact with pandas and s3
+boto3  #sdk for aws

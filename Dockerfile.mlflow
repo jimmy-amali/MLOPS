@@ -1,0 +1,22 @@
+FROM python:3.9.18-slim
+
+# Install MLflow and PostgreSQL client
+RUN pip install mlflow psycopg2-binary boto3
+
+# Create a non-root user
+RUN useradd -ms /bin/bash mlflow
+USER mlflow
+WORKDIR /home/mlflow
+
+# Expose the default MLflow port
+# EXPOSE 5000 
+
+# FROM python:3.9.18-slim
+
+# WORKDIR /mlflow
+# RUN pip install mlflow
+# ENV BACKEND_URI sqlite:///mlflow.db
+
+# EXPOSE 5000 
+
+#     CMD mlflow ui --backend-stuore-uri $BACKEND_URI --host 0.0.0.0

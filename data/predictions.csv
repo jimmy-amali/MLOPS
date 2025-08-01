@@ -1,0 +1,10 @@
+fold,request_id,model_version,prediction,age,fare,sex,sibsp,zero,zero.1,zero.2,zero.3,zero.4,zero.5,zero.6,parch,zero.7,zero.8,zero.9,zero.10,zero.11,zero.12,zero.13,zero.14,zero.15,zero.16,zero.17,zero.18,familysize,is_alone,family_survival_rate,fareperperson,fare_bin,fare_is_high,is_child,is_elderly,age_bin,family_with_child,woman_with_child,embarked_1.0,embarked_2.0,embarked_nan,pclass_2,pclass_3
+
+bf406b26-0cec-4b53-a5f6-9e2e327cf3c8,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1
+c6a3d170-b4e7-41e1-842d-108c75a901ea,TitanicEnsembleModel:v4,1,20,80,0,1,0,2,1
+b06590f1-7f23-40a3-bffc-3593cf2f5554,TitanicEnsembleModel:v4,1,20,80,0,1,0,2,1
+081ad190-0f48-4bde-98d6-1b3cdfd434a7,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1
+627c573e-ec48-4523-b0c1-e512d8ea680d,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1
+2f1f4a57-4f60-4090-8433-7158bed781b6,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1
+400f5675-8491-4a64-bf1f-143a6d7ebdbc,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1
+e272dd05-0d19-4935-8ea2-219e600a6d27,TitanicRandomForestModel:v4,1,20,80,0,1,0,2,1

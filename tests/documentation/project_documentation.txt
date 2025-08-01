@@ -1,0 +1,105 @@
+Project Documentation
+Generated on: Thu Jul  3 10:10:23 AM GMT 2025
+
+
+################################################
+# Project Structure
+################################################
+
+Project Directory Structure:
+
+.
+├── documentation
+│   └── project_documentation.txt
+├── api_curl_tests.sh
+└── test_api.py
+
+1 directory, 3 files
+
+
+################################################
+# Source Code
+################################################
+
+================================================
+File: src/api.py
+Last Modified: 
+================================================
+
+
+
+================================================
+File: src/data.py
+Last Modified: 
+================================================
+
+
+
+================================================
+File: src/train.py
+Last Modified: 
+================================================
+
+
+
+
+################################################
+# Airflow Pipeline
+################################################
+
+================================================
+File: airflow/dags/titanic_ml_pipeline.py
+Last Modified: 
+================================================
+
+
+
+
+################################################
+# Configuration Files
+################################################
+
+================================================
+File: requirements.txt
+Last Modified: 
+================================================
+
+
+
+================================================
+File: README.md
+Last Modified: 
+================================================
+
+
+
+
+################################################
+# Git Information
+################################################
+
+Last Commit:
+commit 80e3e482594ca4753acd4fb0b8c4855a8820084a
+Author: alizaidansp <ali.zaidan@amalitech.com>
+Date:   Thu Jul 3 09:38:26 2025 +0000
+
+    Integrate unified ML pipeline: single Docker Compose for Airflow & MLflow, k-fold CV, staging model serving, and dual-model prediction logging
+    
+    - Combined Airflow and MLflow into a single Docker Compose setup for streamlined orchestration
+    - Implemented k-fold cross-validation in the training pipeline for robust model evaluation
+    - Updated API to load and serve models using MLflow 'staging' alias for dynamic deployment
+    - Enhanced /predict_survival endpoint to predict with both models per request, logging both predictions and versions in predictions.csv for comprehensive A/B testing and analysis
+
+Branch Information:
+* main
+
+
+################################################
+# File Statistics
+################################################
+
+Total Lines of Code:
+  63 ./api_curl_tests.sh
+  95 ./test_api.py
+ 158 total
+

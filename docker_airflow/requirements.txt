@@ -1,0 +1,13 @@
+fastapi==0.115.0 
+uvicorn==0.31.0 
+pandas==2.2.3 
+numpy==1.26.4 
+scikit-learn==1.5.2 
+mlflow==3.1.1
+pytest==8.3.3
+imbalanced-learn==0.12.3
+apache-airflow==2.10.2
+xgboost==2.0.3
+lightgbm==4.3.0
+s3fs==2025.5.1
+boto3==1.38.27

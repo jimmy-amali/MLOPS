@@ -1,0 +1,2019 @@
+# Project Documentation
+
+--- README.md ---
+
+# ML Pipeline Project
+A machine learning pipeline for Titanic survival prediction using FastAPI and Apache Airflow.
+
+## Project Overview
+This project implements an end-to-end machine learning pipeline for predicting Titanic passenger survival. It includes data preprocessing, model training, versioned model saving, and a FastAPI service for making predictions. Apache Airflow is used for workflow orchestration. The project has evolved from a single-model approach to a robust A/B testing framework, enabling real-world experimentation and model comparison.
+
+![ML Pipeline Architecture](img/ml_plan.png)
+
+## Dataset
+The project uses the Titanic dataset from Kaggle: [Titanic - Machine Learning from Disaster](https://www.kaggle.com/datasets/heptapod/titanic)
+
+## Columns of Interest
+- **Passenger ID**: Unique identifier for each passenger
+- **Age**: Age of the passenger
+- **Fare**: Ticket fare
+- **Sex**: Gender (encoded as 0=male, 1=female)
+- **Sibsp**: Number of siblings/spouses aboard
+- **Parch**: Number of parents/children aboard
+- **Pclass**: Passenger class (1=1st, 2=2nd, 3=3rd)
+- **Embarked**: Port of embarkation (0=Cherbourg, 1=Queenstown, 2=Southampton)
+- **Survived**: Target variable (0=died, 1=survived)
+
+## Data Insights
+
+### Passenger Class (Pclass)
+The dataset contains three passenger classes:
+- Class 1: First class passengers (highest socioeconomic status)
+- Class 2: Second class passengers (middle socioeconomic status)
+- Class 3: Third class passengers (lowest socioeconomic status)
+
+Analysis shows that passenger class was strongly correlated with survival rates. First class passengers had significantly higher survival rates compared to third class passengers, reflecting the "women and children first" policy as well as the location of cabins (first class cabins were closer to lifeboats).
+
+### Port of Embarkation (Embarked)
+The dataset encodes ports of embarkation as:
+- 0: Cherbourg (C)
+- 1: Queenstown (Q)
+- 2: Southampton (S)
+
+Most passengers boarded at Southampton (the first departure point), with smaller numbers joining at Cherbourg (France) and Queenstown (Ireland). Interestingly, passengers who embarked from Cherbourg tended to be in higher classes and had higher survival rates compared to those who boarded at Southampton.
+
+## Model Evolution
+
+### Initial Baseline Model
+- **Base Model**: Random Forest Classifier
+- **Basic Feature Engineering**:
+  - FamilySize: Total number of family members (including self)
+  - FarePerPerson: Adjusted fare per person to account for family size
+- **Initial Performance**:
+  - Accuracy: 0.6870 (baseline performance, typical for simple models on this dataset)
+  - F1 Score: 0.5000 (indicates poor balance between precision and recall)
+
+### Enhanced Model (Model A)
+- **Model Architecture**: Voting Ensemble of:
+  - RandomForest (200 trees, max_depth=10, class_weight='balanced') - captures complex non-linear relationships and handles class imbalance
+  - GradientBoosting (200 trees, learning_rate=0.1, max_depth=5) - focuses on correcting errors of previous models, strong with numerical features
+  - LogisticRegression (C=1.0, class_weight='balanced') - provides probabilistic interpretation and handles linear boundaries efficiently
+
+- **Current Performance**:
+  - Accuracy: 0.7595 (+7.25%) - significant improvement, approaching state-of-the-art for this dataset
+  - F1 Score: 0.5772 (+7.72%) - better balance between precision and recall, especially important for minority class
+  - ROC AUC: 0.7962 - strong discriminative ability, indicates good ranking of survival probabilities
+
+### A/B Testing and Model B (Decision Tree)
+- **Model B**: Introduced as a simple Decision Tree Classifier for comparison against the ensemble (Model A).
+- **Parallel Training**: Both models are trained and versioned in parallel, with timestamped filenames for reproducibility and tracking.
+- **A/B Routing**: The API randomly assigns each prediction request to Model A or Model B based on request_id parity (odd → Model A, even → Model B).
+- **Logging**: All predictions, features, and model assignments are logged to `predictions.csv` for later analysis. All categorical features (Sex, Embarked) are integer-encoded in logs, regardless of input format.
+
+## Project Structure
+```
+ml_pipeline_project/
+├── airflow/                # Airflow home directory
+│   ├── dags/               # Airflow DAG definitions
+│   │   └── titanic_ml_pipeline.py  # ML pipeline DAG
+├── data/
+│   ├── processed/          # Processed data files
+│   └── raw/
+│       └── train.csv       # Original Titanic dataset
+├── img/                    # Project images
+│   └── ml_plan.png         # ML pipeline architecture diagram
+├── models/                 # Versioned model files
+├── scripts/                # Utility scripts
+│   ├── setup_airflow.sh    # Setup Airflow
+│   ├── start_airflow.sh    # Start Airflow services
+│   ├── stop_airflow.sh     # Stop Airflow services
+│   └── test_improved_model.py  # Script to test model performance
+├── src/
+│   ├── __init__.py
+│   ├── api.py              # FastAPI implementation
+│   ├── data.py             # Data preprocessing and feature engineering
+│   └── train.py            # Enhanced model training
+├── tests/
+│   ├── test_api.py
+│   └── test_data.py
+├── .gitignore
+├── README.md
+└── requirements.txt
+```
+
+Dataset URL: [Titanic Dataset on Kaggle](https://www.kaggle.com/datasets/heptapod/titanic?resource=download)
+## Technologies Used
+- **Python**: 3.10+
+- **FastAPI**: Web framework for API development
+- **Apache Airflow**: Workflow orchestration
+- **scikit-learn**: Machine learning algorithms
+- **pandas**: Data manipulation
+- **imbalanced-learn**: SMOTE for handling class imbalance
+
+## Setup and Installation
+1. Clone the repository
+2. Create a virtual environment: `python -m venv env`
+3. Activate the environment: 
+   - Windows: `env\Scripts\activate`
+   - Unix/MacOS: `source env/bin/activate`
+4. Install dependencies: `pip install -r requirements.txt`
+
+### MLflow Setup
+- **No MLflow**: Model versioning is handled by timestamped filenames in the `models/` directory and CSV logging, not by MLflow.
+
+### Airflow Setup
+1. Make the setup script executable: `chmod +x scripts/setup_airflow.sh`
+2. Run the setup script: `./scripts/setup_airflow.sh`
+3. Start Airflow services: `./scripts/start_airflow.sh`
+4. Access Airflow UI at: `http://localhost:8080`
+5. To stop Airflow: `./scripts/stop_airflow.sh`
+
+### API Setup
+1. Run the API: `python src/api.py`
+2. Access API documentation at: `http://localhost:8000/docs`
+   - If no models are found, the API will instruct you to run `src/train.py` or the Airflow pipeline to generate models.
+
+## API and Model Serving
+
+### API Endpoints
+- **POST /predict_survival**: Predict survival probability for a passenger
+  - Input: JSON with passenger attributes (Age, Fare, Sex, SibSp, Parch, Pclass, Embarked)
+  - Output: JSON with prediction (0=died, 1=survived)
+- **GET /health**: Health check endpoint
+
+### Model Loading Strategy
+The API implements a robust model loading strategy:
+1. Attempts to load the latest model from timestamped files
+2. Loads both Model A (ensemble) and Model B (decision tree) at startup
+3. Applies the same feature engineering as during training
+4. Ensures feature alignment between training and inference
+5. If models are missing, logs an error and instructs the user to run training
+
+### Usage Example
+To make a prediction:
+```bash
+curl -X POST "http://localhost:8000/predict_survival" -H "Content-Type: application/json" -d '{"Age": 22, "Fare": 7.25, "Sex": 0, "SibSp": 1, "Parch": 0, "Pclass": 3, "Embarked": 2}'
+```
+
+### Performance Metrics
+The enhanced model is evaluated on multiple metrics:
+- **Accuracy**: 0.7595 (proportion of correct predictions)
+- **F1 Score**: 0.5772 (harmonic mean of precision and recall)
+- **Precision**: 0.5309 (proportion of positive identifications that were correct)
+- **Recall**: 0.6324 (proportion of actual positives that were identified)
+- **ROC AUC**: 0.7962 (area under the ROC curve, measuring discrimination)
+
+## ML Pipeline Implementation
+
+### Airflow DAG
+The project uses an Airflow DAG to orchestrate the ML pipeline with the following tasks:
+
+1. **load_raw_data**: Reads the Titanic CSV and saves as pickle
+2. **preprocess_data**: Applies feature engineering and preprocessing
+3. **split_and_balance_data**: Creates train/test sets 
+4. **train_and_evaluate_model**: Trains the ensemble model and evaluates performance
+5. **save_versioned_model**: Saves the model with timestamp versioning and cleans up temp files
+
+The DAG is scheduled to run every 5 minutes for demonstration purposes but can be adjusted for production use.
+
+### Manual Training
+For quick experimentation, you can run:
+```bash
+python3 src/train.py
+```
+This will train both models and save them with timestamped filenames in the `models/` directory.
+
+### Model Testing (Model A)
+To evaluate model performance:
+```bash
+python3 scripts/test_improved_model.py
+```
+This script provides detailed metrics and feature importance analysis for Model A.
+
+## A/B Testing Implementation
+
+### Testing Strategy
+The project implements a systematic A/B testing approach to compare model performance in real-world conditions:
+
+1. **Request Routing**:
+   - Each incoming request is assigned a unique request ID (within range of Titanic passenger IDs)
+   - Odd-numbered requests → Model A (ensemble)
+   - Even-numbered requests → Model B (decision tree)
+
+2. **Data Collection**:
+   - All predictions are logged to `predictions.csv` with all input features and the model used
+   - All categorical features are integer-encoded in logs
+
+3. **Performance Evaluation**:
+   - Ground truth data is stored in `groundtruth.csv` (generated from `train.csv`)
+   - The analysis script compares predictions against ground truth and computes metrics for each model
+
+### Data Schema
+
+#### predictions.csv
+| Column Name | Data Type | Description |
+|-------------|-----------|-------------|
+| request_id  | String    | Unique ID for the request (matches PassengerId from train.csv) |
+| model_id    | String    | Model that made the prediction (model_a or model_b) |
+| prediction  | Integer   | Predicted Survived value (0 = did not survive, 1 = survived) |
+| Age         | Float     | Passenger's age (from request) |
+| Fare        | Float     | Ticket fare (from request) |
+| Sex         | Integer   | Passenger's sex (0 = male, 1 = female) |
+| SibSp       | Integer   | Number of siblings/spouses aboard |
+| Parch       | Integer   | Number of parents/children aboard |
+| Pclass      | Integer   | Passenger class (1, 2, 3) |
+| Embarked    | Integer   | Port of embarkation (0, 1, 2) |
+
+#### groundtruth.csv
+| Column Name  | Data Type | Description |
+|--------------|-----------|-------------|
+| PassengerId  | Integer   | Unique ID for the passenger (matches request_id) |
+| Survived     | Integer   | Actual survival outcome (0 = did not survive, 1 = survived) |
+| Age          | Float     | Passenger's age (for reference) |
+| Fare         | Float     | Ticket fare (for reference) |
+| Sex          | Integer   | Passenger's sex (0 = male, 1 = female) |
+| sibsp        | Integer   | Number of siblings/spouses aboard |
+| Parch        | Integer   | Number of parents/children aboard |
+| Pclass       | Integer   | Passenger class (1, 2, 3) |
+| Embarked     | Integer   | Port of embarkation (0, 1, 2) |
+
+### Evaluation and Analysis Pipeline
+
+#### Ground Truth Generation
+To generate `groundtruth.csv` from the original Titanic data:
+```bash
+python3 src/create_ground_truth.py
+```
+
+#### Fake Data Generation (for Testing - predictions.csv)
+To generate fake prediction data for testing the analysis pipeline:
+```bash
+python3 src/generate_fake_predictions.py
+```
+
+#### Analysis and Visualization
+To analyze and compare model performance:
+```bash
+python3 src/validate_analysis.py
+```
+- Joins predictions with ground truth
+- Computes accuracy, F1, precision, recall for each model
+- Generates a bar chart comparing the models
+- Warns if metrics are undefined due to small sample sizes
+
+## Project Timeline and Achievements
+
+1. **Initial Setup**:
+   - Created project structure
+   - Implemented basic data processing
+   - Deployed simple RandomForest model
+   - Set up Airflow for orchestration
+
+2. **Model Performance Enhancement**:
+   - Improved feature engineering with domain knowledge
+   - Implemented ensemble learning approach
+   - Added feature scaling and stratified sampling
+   - Achieved 7.25% accuracy improvement
+
+3. **Pipeline Optimization**:
+   - Added automatic cleanup of temporary files
+   - Enhanced error handling in pipeline tasks
+   - Improved logging for better debugging
+   - Added model versioning with metadata
+
+4. **A/B Testing and Evaluation**:
+   - Implemented Decision Tree as Model B
+   - Updated API and Airflow to support both models
+   - Built robust logging and evaluation pipeline for real-world experimentation
+   - Added script-based ground truth and fake data generation for robust testing
+
+## Troubleshooting
+
+### Airflow Database Issues
+If you encounter database errors like "no such table: session", try:
+1. Stop any running Airflow processes: `./scripts/stop_airflow.sh`
+2. Reset the Airflow database: `./scripts/setup_airflow.sh`
+3. Start Airflow again: `./scripts/start_airflow.sh`
+
+### Model Versioning
+The system maintains versioned models with timestamps:
+```bash
+ls -lt models/survival_model_*.pkl
+```
+
+Example output:
+```
+-rw-rw-r-- 1 ali ali 4490471 Jun 18 10:59 models/survival_model_2025-06-18T10:59:51.pkl
+-rw-rw-r-- 1 ali ali 4892089 Jun 17 11:37 models/survival_model_2025-06-17T11:37:45.pkl
+```
+
+- If the API cannot find models, run `python3 src/train.py` or the Airflow pipeline to generate them.
+- If predictions or ground truth files are missing, rerun the relevant scripts to regenerate them.
+
+## Cloud Deployment Plan
+
+### Proposed Architecture
+The deployment is simplified since the FastAPI service itself handles A/B routing between Model A and Model B. Only a single FastAPI container is required—no need for NGINX or multiple FastAPI services.
+
+### High-Level Architecture
+
+#### Model Serving:
+- **FastAPI Service**: One container running the FastAPI app, which loads both Model A and Model B and routes prediction requests internally based on request_id parity (odd → Model A, even → Model B).
+- **AWS ECS (Fargate)**: Hosts the FastAPI container, managed for scalability and low maintenance.
+- **Application Load Balancer (ALB)**: Distributes incoming HTTP requests directly to the FastAPI service.
+- **Amazon S3**: Stores trained model artifacts and CSVs (predictions.csv, groundtruth.csv, train.csv).
+
+#### Model Training:
+- **Airflow DAG**: Automates training of both models using train.csv, saves models to S3.
+- **AWS MWAA**: Runs Airflow for scheduling and managing training pipelines.
+- **Amazon EC2 (Spot Instances)**: Used by Airflow tasks for training (cost-optimized).
+
+#### Networking:
+- **Amazon VPC**: Isolates resources with private subnets for ECS and MWAA, public subnets for ALB.
+- **Security Groups**: Restrict access (e.g., ALB only allows HTTP, ECS only allows ALB traffic).
+
+#### CI/CD:
+- **Github Actions**: Builds and deploys the FastAPI container image to Amazon ECR, updates ECS service.
+- **Amazon ECR**: Stores Docker images for FastAPI.
+
+#### Monitoring and Logging:
+- **Amazon CloudWatch**: Logs, metrics, and alarms for ECS, MWAA, and ALB.
+- **S3 Access Logging**: Tracks access to model and CSV artifacts.
+
+#### Data Storage:
+- **S3 Buckets**: Separate buckets for models, CSVs, and Airflow DAGs.
+
+##### Example S3 Bucket Structure
+Suppose the S3 bucket is named `titanic-ml-pipeline-prod`. One might organize your objects as follows:
+
+```
+titanic-ml-pipeline-prod/
+├── models/
+│   ├── survival_model_2025-06-18T10:59:51.pkl
+│   ├── survival_model_2025-06-17T11:37:45.pkl
+│   └── ...
+├── csvs/
+│   ├── predictions.csv
+│   ├── groundtruth.csv
+│   └── ...
+├── airflow/
+│   └── dags/
+│       └── titanic_ml_pipeline.py
+└── data/
+    └── raw/
+        └── train.csv
+```
+
+- `models/`: Stores all versioned model files (e.g., `.pkl` files)
+- `csvs/`: Stores predictions, ground truth, and any other CSV logs
+- `airflow/dags/`: Stores your Airflow DAG scripts
+- `data/raw/`: Stores the original Titanic dataset or any other raw data files
+
+Migrating Airflow to Docker Compose
+
+> Ensure you have the following directories in your project root:
+> - ./dags (for Airflow DAG scripts)
+> - ./src (for source code)
+> - ./data (for raw and processed data)
+> - ./models (for model artifacts)
+> - ./logs (for Airflow and pipeline logs)
+> - ./plugins (for custom Airflow plugins)
+> - ./config (for Airflow and project configs)
+> - (Optional) ./mlruns (for MLflow experiment tracking)
+
+# Create required directories if they don't exist
+mkdir -p ./dags ./src ./data ./models ./logs ./plugins ./config ./mlruns
+
+# Fix permissions so Airflow containers can write to these directories
+sudo chown -R $(id -u):$(id -g) data/ models/ logs/ config/ plugins/ mlruns/
+
+# Set your user ID for Airflow containers (avoids permission issues)
+echo -e "AIRFLOW_UID=$(id -u)" > .env
+
+# Initialize Airflow metadata database and create admin user
+docker-compose up airflow-init
+
+# Build and start all services (webserver, scheduler, worker, etc.)
+docker-compose down -v  # Stop and remove containers and volumes (optional, for a clean start)
+docker-compose build    # Build images
+docker-compose up -d    # Start all services in detached mode
+
+# Access Airflow UI at http://localhost:8080
+# Access MLflow UI at http://localhost:5000 (if using MLflow)
+
+--- setup.py ---
+
+from setuptools import setup, find_packages
+
+setup(
+    name='titanic_ml',
+    version='0.1.0',
+    packages=find_packages(),
+    install_requires=[
+        'pandas',
+        'numpy',
+        'scikit-learn',
+        'imbalanced-learn'
+    ],
+    author='Your Name',
+    description='Titanic ML Pipeline',
+    package_dir={'': 'src'}
+)
+
+--- dags/titanic_ml_pipeline.py ---
+
+# titanic_ml_pipeline.py
+from airflow import DAG
+from airflow.operators.python import PythonOperator
+from datetime import datetime, timedelta
+import os
+import sys
+import pandas as pd
+import numpy as np
+import logging
+import json
+import mlflow
+# Configure logging to track execution details
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+
+# Configure Mlflow
+mlflow.set_tracking_uri('http://mlflow:600')
+
+experiment = mlflow.set_experiment("Titanic Model Experiments")
+
+# Add src directory to Python path for Airflow container
+AIRFLOW_HOME = '/opt/airflow'
+AIRFLOW_SRC_DIR = os.path.join(AIRFLOW_HOME, 'src')
+if AIRFLOW_SRC_DIR not in sys.path:
+    sys.path.append(AIRFLOW_SRC_DIR)
+
+# Import project-specific modules
+from data import load_raw_data, preprocess_data, split_and_balance_data
+from train import train_and_evaluate_model, save_versioned_model
+from train import train_and_evaluate_model_b, save_versioned_model_b
+
+# Default arguments for all tasks
+default_args = {
+    'owner': 'ali',
+    'retries': 3,
+    'retry_delay': timedelta(minutes=200),
+}
+
+# Define the DAG
+with DAG(
+    'titanic_pipeline',
+    default_args=default_args,
+    description='Titanic ML pipeline with model versioning (5 stages)',
+    schedule_interval='@daily',
+    # schedule_interval=timedelta(minutes=5),
+    start_date=datetime(2025, 6, 17),
+    catchup=False,
+) as dag:
+
+    def load_raw_data_task(**kwargs):
+        """
+        Task 1: Load raw Titanic data from CSV
+        
+        This function:
+        1. Reads train.csv
+        2. Saves raw DataFrame as pickle for next task
+        """
+        file_path = os.path.join(AIRFLOW_HOME, 'data/raw/train.csv')
+        logger.info(f"Loading raw data from {file_path}")
+        
+        if not os.path.exists(file_path):
+            logger.error(f"Input file not found: {file_path}")
+            raise FileNotFoundError(f"Input file not found: {file_path}")
+        
+        try:
+            df = load_raw_data(file_path)
+            logger.info(f"Raw data shape: {df.shape}")
+        except Exception as e:
+            logger.error(f"Loading raw data failed: {str(e)}")
+            raise
+        
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        os.makedirs(processed_dir, exist_ok=True)
+        raw_df_path = os.path.join(processed_dir, 'raw_df.pkl')
+        
+        try:
+            df.to_pickle(raw_df_path)
+            logger.info(f"Raw data saved to {raw_df_path}")
+        except Exception as e:
+            logger.error(f"Failed to save raw data: {str(e)}")
+            raise
+
+    def preprocess_data_task(**kwargs):
+        """
+        Task 2: Clean data and apply feature engineering
+        
+        This function:
+        1. Loads raw DataFrame
+        2. Cleans missing values and creates features
+        3. Saves preprocessed DataFrame
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        raw_df_path = os.path.join(processed_dir, 'raw_df.pkl')
+        logger.info(f"Loading raw data from {raw_df_path}")
+        
+        try:
+            df = pd.read_pickle(raw_df_path)
+            logger.info(f"Loaded raw data shape: {df.shape}")
+        except Exception as e:
+            logger.error(f"Failed to load raw data: {str(e)}")
+            raise
+        
+        try:
+            preprocessed_df = preprocess_data(df)
+            logger.info(f"Preprocessed data shape: {preprocessed_df.shape}")
+            logger.info(f"Features: {preprocessed_df.columns.tolist()}")
+        except Exception as e:
+            logger.error(f"Preprocessing failed: {str(e)}")
+            raise
+        
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        
+        try:
+            preprocessed_df.to_pickle(preprocessed_df_path)
+            logger.info(f"Preprocessed data saved to {preprocessed_df_path}")
+        except Exception as e:
+            logger.error(f"Failed to save preprocessed data: {str(e)}")
+            raise
+
+    def split_and_balance_data_task(**kwargs):
+        """
+        Task 3: Split data into train/test sets and apply SMOTE
+        
+        This function:
+        1. Loads preprocessed DataFrame
+        2. Splits into train/test sets
+        3. Applies SMOTE to training data
+        4. Saves train/test sets
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        logger.info(f"Loading preprocessed data from {preprocessed_df_path}")
+        
+        try:
+            df = pd.read_pickle(preprocessed_df_path)
+            logger.info(f"Loaded preprocessed data shape: {df.shape}")
+        except Exception as e:
+            logger.error(f"Failed to load preprocessed data: {str(e)}")
+            raise
+        
+        try:
+            X_train, y_train, X_test, y_test = split_and_balance_data(df)
+            logger.info(f"Train data shape: X_train={X_train.shape}, y_train={y_train.shape}")
+            logger.info(f"Test data shape: X_test={X_test.shape}, y_test={y_test.shape}")
+        except Exception as e:
+            logger.error(f"Split and balance failed: {str(e)}")
+            raise
+        
+        try:
+            X_train.to_pickle(os.path.join(processed_dir, 'X_train.pkl'))
+            y_train.to_pickle(os.path.join(processed_dir, 'y_train.pkl'))
+            X_test.to_pickle(os.path.join(processed_dir, 'X_test.pkl'))
+            y_test.to_pickle(os.path.join(processed_dir, 'y_test.pkl'))
+            logger.info(f"Train/test data saved to {processed_dir}")
+        except Exception as e:
+            logger.error(f"Failed to save train/test data: {str(e)}")
+            raise
+
+    def kfold_cross_validation_ensemble_task(**kwargs):
+        """
+        Task: Perform k-fold cross-validation for the ensemble model and log average metrics to MLflow.
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        logger.info(f"Loading preprocessed data from {preprocessed_df_path} for k-fold CV (ensemble)")
+        try:
+            df = pd.read_pickle(preprocessed_df_path)
+        except Exception as e:
+            logger.error(f"Failed to load preprocessed data: {str(e)}")
+            raise
+        from train import cross_validate_model
+        avg_metrics = cross_validate_model(df, model_type='ensemble', k=5)
+        # Log average metrics to MLflow
+        with mlflow.start_run(run_name="kfold_ensemble_cv"):
+            mlflow.log_param("model_type", "ensemble")
+            for metric, value in avg_metrics.items():
+                mlflow.log_metric(f"kfold_{metric}", value)
+        logger.info(f"K-Fold CV average metrics (ensemble): {avg_metrics}")
+
+    def kfold_cross_validation_decision_tree_task(**kwargs):
+        """
+        Task: Perform k-fold cross-validation for the decision tree model and log average metrics to MLflow.
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        logger.info(f"Loading preprocessed data from {preprocessed_df_path} for k-fold CV (decision tree)")
+        try:
+            df = pd.read_pickle(preprocessed_df_path)
+        except Exception as e:
+            logger.error(f"Failed to load preprocessed data: {str(e)}")
+            raise
+        from train import cross_validate_model
+        avg_metrics = cross_validate_model(df, model_type='decision_tree', k=5)
+        # Log average metrics to MLflow
+        with mlflow.start_run(run_name="kfold_decision_tree_cv"):
+            mlflow.log_param("model_type", "decision_tree")
+            for metric, value in avg_metrics.items():
+                mlflow.log_metric(f"kfold_{metric}", value)
+        logger.info(f"K-Fold CV average metrics (decision tree): {avg_metrics}")
+
+    def train_and_register_final_ensemble_model_task(**kwargs):
+        """
+        Task: Train a final ensemble model on the full dataset, log and register it in MLflow.
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        logger.info(f"Loading preprocessed data from {preprocessed_df_path} for final model training")
+        try:
+            df = pd.read_pickle(preprocessed_df_path)
+        except Exception as e:
+            logger.error(f"Failed to load preprocessed data: {str(e)}")
+            raise
+        # Prepare features and target
+        X = df.drop('survived', axis=1)
+        y = df['survived']
+        # Scale numerical features
+        from sklearn.preprocessing import StandardScaler
+        numerical_cols = X.select_dtypes(include=['float64', 'int64']).columns
+        scaler = StandardScaler()
+        X[numerical_cols] = scaler.fit_transform(X[numerical_cols])
+        # Apply SMOTE
+        from imblearn.over_sampling import SMOTE
+        smote = SMOTE(random_state=42)
+        X_res, y_res = smote.fit_resample(X, y)
+        # Train model
+        from train import train_and_evaluate_model
+        # For final model, use all data for training, and evaluate on same data (or split if you want)
+        model, accuracy, f1 = train_and_evaluate_model(X_res, y_res, X_res, y_res)
+        # Log and register model in MLflow
+        import mlflow.sklearn
+        with mlflow.start_run(run_name="final_ensemble_model"):
+            mlflow.log_param("model_type", "ensemble_final_full_data")
+            mlflow.log_metric("accuracy", accuracy)
+            mlflow.log_metric("f1", f1)
+            mlflow.sklearn.log_model(model, "model", registered_model_name="TitanicEnsembleModel")
+        logger.info(f"Final ensemble model trained and registered in MLflow with accuracy={accuracy:.4f}, f1={f1:.4f}")
+
+    def train_and_register_final_random_forest_model_task(**kwargs):
+        """
+        Task: Train a final Random Forest model on the full dataset, log and register it in MLflow.
+        """
+        processed_dir = os.path.join(AIRFLOW_HOME, 'data/processed')
+        preprocessed_df_path = os.path.join(processed_dir, 'preprocessed_df.pkl')
+        logger.info(f"Loading preprocessed data from {preprocessed_df_path} for final Random Forest model training")
+        try:
+            df = pd.read_pickle(preprocessed_df_path)
+        except Exception as e:
+            logger.error(f"Failed to load preprocessed data: {str(e)}")
+            raise
+        # Prepare features and target
+        X = df.drop('survived', axis=1)
+        y = df['survived']
+        # Scale numerical features
+        from sklearn.preprocessing import StandardScaler
+        numerical_cols = X.select_dtypes(include=['float64', 'int64']).columns
+        scaler = StandardScaler()
+        X[numerical_cols] = scaler.fit_transform(X[numerical_cols])
+        # Apply SMOTE
+        from imblearn.over_sampling import SMOTE
+        smote = SMOTE(random_state=42)
+        X_res, y_res = smote.fit_resample(X, y)
+        # Train model
+        from train import train_and_evaluate_model_b
+        # For final model, use all data for training, and evaluate on same data (or split if you want)
+        model, accuracy, f1 = train_and_evaluate_model_b(X_res, y_res, X_res, y_res)
+        # Log and register model in MLflow
+        import mlflow.sklearn
+        with mlflow.start_run(run_name="final_random_forest_model"):
+            mlflow.log_param("model_type", "random_forest_final_full_data")
+            mlflow.log_metric("accuracy", accuracy)
+            mlflow.log_metric("f1", f1)
+            mlflow.sklearn.log_model(model, "model", registered_model_name="TitanicRandomForestModel")
+        logger.info(f"Final Random Forest model trained and registered in MLflow with accuracy={accuracy:.4f}, f1={f1:.4f}")
+
+    train_and_register_final_ensemble_task = PythonOperator(
+        task_id='train_and_register_final_ensemble_model',
+        python_callable=train_and_register_final_ensemble_model_task,
+    )
+
+    train_and_register_final_random_forest_task = PythonOperator(
+        task_id='train_and_register_final_random_forest_model',
+        python_callable=train_and_register_final_random_forest_model_task,
+    )
+
+    # Define tasks
+    load_task = PythonOperator(
+        task_id='load_raw_data',
+        python_callable=load_raw_data_task,
+    )
+    
+    preprocess_task = PythonOperator(
+        task_id='preprocess_data',
+        python_callable=preprocess_data_task,
+    )
+    
+    split_task = PythonOperator(
+        task_id='split_and_balance_data',
+        python_callable=split_and_balance_data_task,
+    )
+    
+    kfold_ensemble_task = PythonOperator(
+        task_id='kfold_cross_validation_ensemble',
+        python_callable=kfold_cross_validation_ensemble_task,
+    )
+    
+    kfold_decision_tree_task = PythonOperator(
+        task_id='kfold_cross_validation_decision_tree',
+        python_callable=kfold_cross_validation_decision_tree_task,
+    )
+    
+    # Set dependencies for k-fold tasks
+    load_task >> preprocess_task >> split_task >> kfold_ensemble_task
+    load_task >> preprocess_task >> split_task >> kfold_decision_tree_task
+    
+    # Set dependencies for the new task
+    kfold_ensemble_task >> train_and_register_final_ensemble_task
+    kfold_decision_tree_task >> train_and_register_final_random_forest_task
+    
+--- src/api.py ---
+
+"""
+api.py
+------
+Titanic Survival Prediction API (FastAPI)
+
+This API serves predictions for Titanic passenger survival using two models (A/B testing):
+- Model A: Ensemble (RandomForest, GradientBoosting, LogisticRegression)
+- Model B: Decision Tree
+
+Features:
+- Loads the latest version of both models at startup
+- /predict_survival endpoint: Accepts passenger features, randomly assigns a request_id (or uses provided), routes to model A or B based on odd/even request_id, logs prediction to predictions.csv, and returns the result
+- Health check endpoint
+
+Dependencies:
+- fastapi
+- uvicorn
+- pandas
+- joblib
+- scikit-learn
+- mlflow
+- mlflow.sklearn
+
+Usage:
+1. Start the API:
+   python api.py
+2. Access the docs at http://localhost:8000/docs
+3. POST to /predict_survival with passenger data to get a prediction and log it for A/B testing
+
+IMPORTANT:
+- Before running the API, you must train and version at least one model.
+- Run either:
+    python train.py
+  or execute the Airflow pipeline to generate models in the models/ directory.
+"""
+import os
+import sys
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+import traceback
+import glob
+from fastapi import FastAPI, HTTPException, Body
+import uvicorn
+import pandas as pd
+import joblib
+import json
+import logging
+from src.data import load_titanic_data
+import random
+import mlflow
+import mlflow.sklearn
+from mlflow.tracking import MlflowClient
+
+# Configure logging for debugging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="Titanic Survival Pipeline")
+
+# Set MLflow tracking URI from environment or default
+mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://localhost:600"))
+
+# must come only after setting the tracking urI
+client = MlflowClient()
+
+def load_model_by_alias(model_name, alias):
+    try:
+        version = client.get_model_version_by_alias(model_name, alias).version
+        model = mlflow.sklearn.load_model(f"models:/{model_name}@{alias}")
+        logger.info(f"Loaded {model_name} version {version} with alias '{alias}'")
+        return model, version
+    except Exception as e:
+        logger.error(f"Could not load {model_name} with alias '{alias}': {e}")
+        return None, None
+
+model_a_name = "TitanicEnsembleModel"
+model_b_name = "TitanicRandomForestModel"
+
+model_a, model_a_version = load_model_by_alias(model_a_name, "staging")
+model_b, model_b_version = load_model_by_alias(model_b_name, "staging")
+
+# Load expected features for prediction
+# _, _, _, _, sample_df = load_titanic_data('data/raw/train.csv')
+# Load expected features for prediction
+_, _, _, _, sample_df = load_titanic_data('../data/raw/train.csv')
+
+EXPECTED_FEATURES = sample_df.drop('survived', axis=1).columns.tolist()
+logger.info(f"Expected features: {EXPECTED_FEATURES}")
+
+@app.post("/predict_survival")
+async def predict_survival(input: dict):
+    """
+    Predict survival probability for a passenger using A/B testing.
+    - Randomly assigns a request_id (1-1309) if not provided.
+    - Odd request_id: Model A; Even: Model B.
+    - Logs prediction to predictions.csv.
+    """
+    if model_a is None or model_b is None:
+        raise HTTPException(status_code=503, detail="Model(s) not loaded. Please check MLflow registry and alias.")
+    try:
+        # Use provided request_id or generate one
+        request_id = input.get("request_id")
+        if request_id is None:
+            request_id = random.randint(1, 1309)
+        else:
+            request_id = int(request_id)
+        # Prepare input DataFrame
+        df = pd.DataFrame([{
+            'age': input.get("Age"),
+            'fare': input.get("Fare"),
+            'sex': input.get("Sex"),
+            'sibsp': input.get("SibSp"),
+            'parch': input.get("Parch"),
+            'pclass': input.get("Pclass"),
+            'embarked': input.get("Embarked", 'S')
+        }])
+        # Fill missing values (avoid inplace warning)
+        df['age'] = df['age'].fillna(df['age'].median())
+        df['fare'] = df['fare'].fillna(df['fare'].median())
+        df['sex'] = df['sex'].map({0: 0, 1: 1, 'male': 0, 'female': 1})
+        # Save integer-encoded sex for logging
+        sex_int = int(df['sex'].iloc[0]) if not pd.isnull(df['sex'].iloc[0]) else None
+        # Feature engineering
+        df['familysize'] = df['sibsp'] + df['parch'] + 1
+        df['is_alone'] = (df['familysize'] == 1).astype(int)
+        df['family_survival_rate'] = df['familysize'] / (df['familysize'] + 1)
+        df['fareperperson'] = df['fare'] / df['familysize']
+        df['fare_is_high'] = (df['fare'] > 75).astype(int)
+        df['is_child'] = (df['age'] < 16).astype(int)
+        df['is_elderly'] = (df['age'] > 60).astype(int)
+        df['age_bin'] = pd.cut(df['age'], bins=[0, 12, 18, 35, 60, 100], labels=False).astype(int)
+        df['family_with_child'] = ((df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        df['woman_with_child'] = ((df['sex'] == 1) & (df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        # Save original embarked for logging
+        embarked_raw = str(input.get("Embarked", 'S')).upper()
+        # Map embarked to integer for logging
+        embarked_map = {'C': 0, 'Q': 1, 'S': 2, 0: 0, 1: 1, 2: 2}
+        embarked_int = embarked_map.get(embarked_raw, 2)  # Default to 'S' if unknown
+        df = pd.get_dummies(df, columns=['embarked', 'pclass'], drop_first=True)
+        for col in EXPECTED_FEATURES:
+            if col not in df.columns:
+                df[col] = 0
+        df = df[EXPECTED_FEATURES]
+        # Predict with both models
+        pred_a = int(model_a.predict(df)[0])
+        pred_b = int(model_b.predict(df)[0])
+        # Decide which to show to the user (A/B logic)
+        if request_id % 2 == 1:
+            user_prediction = pred_a
+            user_model = f"{model_a_name}:v{model_a_version}"
+        else:
+            user_prediction = pred_b
+            user_model = f"{model_b_name}:v{model_b_version}"
+        # Log both predictions
+        pred_row = {
+            'request_id': request_id,
+            'user_model': user_model,
+            'user_prediction': user_prediction,
+            'model_a_version': model_a_version,
+            'model_a_prediction': pred_a,
+            'model_b_version': model_b_version,
+            'model_b_prediction': pred_b,
+            'Age': input.get("Age"),
+            'Fare': input.get("Fare"),
+            'Sex': sex_int,
+            'sibsp': input.get("SibSp"),
+            'Parch': input.get("Parch"),
+            'Pclass': input.get("Pclass"),
+            'Embarked': embarked_int
+        }
+        pred_file = os.path.join(os.path.dirname(__file__), '../data/raw/predictions.csv')
+        file_exists = os.path.isfile(pred_file)
+        pred_df = pd.DataFrame([pred_row])
+        # Append to CSV, write header only if file does not exist
+        pred_df.to_csv(pred_file, mode='a', header=not file_exists, index=False)
+        return {"request_id": request_id, "model_version": user_model, "prediction": user_prediction}
+    except Exception as e:
+        logger.error(f"Prediction failed: {str(e)}")
+        traceback.print_exc()
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/health")
+async def health_check():
+    """
+    Health check endpoint to verify API is running.
+    
+    Returns:
+        JSON with status
+    """
+    return {"status": "healthy"}
+
+@app.post("/predict_survival_batch")
+async def predict_survival_batch(inputs: list = Body(...)):
+    """
+    Batch prediction endpoint. Accepts a list of passenger feature dicts and returns predictions for all.
+    """
+    results = []
+    for input in inputs:
+        try:
+            request_id = input.get("request_id")
+            if request_id is None:
+                request_id = random.randint(1, 1309)
+            else:
+                request_id = int(request_id)
+            df = pd.DataFrame([{ 'age': input.get("Age"), 'fare': input.get("Fare"), 'sex': input.get("Sex"), 'sibsp': input.get("SibSp"), 'parch': input.get("Parch"), 'pclass': input.get("Pclass"), 'embarked': input.get("Embarked", 'S') }])
+            df['age'] = df['age'].fillna(df['age'].median())
+            df['fare'] = df['fare'].fillna(df['fare'].median())
+            df['sex'] = df['sex'].map({0: 0, 1: 1, 'male': 0, 'female': 1})
+            sex_int = int(df['sex'].iloc[0]) if not pd.isnull(df['sex'].iloc[0]) else None
+            df['familysize'] = df['sibsp'] + df['parch'] + 1
+            df['is_alone'] = (df['familysize'] == 1).astype(int)
+            df['family_survival_rate'] = df['familysize'] / (df['familysize'] + 1)
+            df['fareperperson'] = df['fare'] / df['familysize']
+            df['fare_is_high'] = (df['fare'] > 75).astype(int)
+            df['is_child'] = (df['age'] < 16).astype(int)
+            df['is_elderly'] = (df['age'] > 60).astype(int)
+            df['age_bin'] = pd.cut(df['age'], bins=[0, 12, 18, 35, 60, 100], labels=False).astype(int)
+            df['family_with_child'] = ((df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+            df['woman_with_child'] = ((df['sex'] == 1) & (df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+            embarked_raw = str(input.get("Embarked", 'S')).upper()
+            embarked_map = {'C': 0, 'Q': 1, 'S': 2, 0: 0, 1: 1, 2: 2}
+            embarked_int = embarked_map.get(embarked_raw, 2)
+            df = pd.get_dummies(df, columns=['embarked', 'pclass'], drop_first=True)
+            for col in EXPECTED_FEATURES:
+                if col not in df.columns:
+                    df[col] = 0
+            df = df[EXPECTED_FEATURES]
+            pred_a = int(model_a.predict(df)[0])
+            pred_b = int(model_b.predict(df)[0])
+            if request_id % 2 == 1:
+                user_prediction = pred_a
+                user_model = f"{model_a_name}:v{model_a_version}"
+            else:
+                user_prediction = pred_b
+                user_model = f"{model_b_name}:v{model_b_version}"
+            results.append({
+                "request_id": request_id,
+                "user_model": user_model,
+                "user_prediction": user_prediction,
+                "model_a_version": model_a_version,
+                "model_a_prediction": pred_a,
+                "model_b_version": model_b_version,
+                "model_b_prediction": pred_b
+            })
+        except Exception as e:
+            results.append({"error": str(e), "input": input})
+    return results
+
+@app.post("/predict_with_all_models")
+async def predict_with_all_models(input: dict):
+    """
+    For a single input, return predictions from both models (and their versions).
+    """
+    try:
+        if model_a is None or model_b is None:
+            raise HTTPException(status_code=503, detail="Model(s) not loaded. Please check MLflow registry and alias.")
+        df = pd.DataFrame([{ 'age': input.get("Age"), 'fare': input.get("Fare"), 'sex': input.get("Sex"), 'sibsp': input.get("SibSp"), 'parch': input.get("Parch"), 'pclass': input.get("Pclass"), 'embarked': input.get("Embarked", 'S') }])
+        df['age'] = df['age'].fillna(df['age'].median())
+        df['fare'] = df['fare'].fillna(df['fare'].median())
+        df['sex'] = df['sex'].map({0: 0, 1: 1, 'male': 0, 'female': 1})
+        df['familysize'] = df['sibsp'] + df['parch'] + 1
+        df['is_alone'] = (df['familysize'] == 1).astype(int)
+        df['family_survival_rate'] = df['familysize'] / (df['familysize'] + 1)
+        df['fareperperson'] = df['fare'] / df['familysize']
+        df['fare_is_high'] = (df['fare'] > 75).astype(int)
+        df['is_child'] = (df['age'] < 16).astype(int)
+        df['is_elderly'] = (df['age'] > 60).astype(int)
+        df['age_bin'] = pd.cut(df['age'], bins=[0, 12, 18, 35, 60, 100], labels=False).astype(int)
+        df['family_with_child'] = ((df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        df['woman_with_child'] = ((df['sex'] == 1) & (df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        df = pd.get_dummies(df, columns=['embarked', 'pclass'], drop_first=True)
+        for col in EXPECTED_FEATURES:
+            if col not in df.columns:
+                df[col] = 0
+        df = df[EXPECTED_FEATURES]
+        pred_a = int(model_a.predict(df)[0])
+        pred_b = int(model_b.predict(df)[0])
+        return {
+            "model_a": {"version": model_a_version, "prediction": pred_a},
+            "model_b": {"version": model_b_version, "prediction": pred_b}
+        }
+    except Exception as e:
+        logger.error(f"Prediction failed: {str(e)}")
+        traceback.print_exc()
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/model_info")
+async def model_info():
+    """
+    Return metadata about the currently loaded models.
+    """
+    return {
+        "model_a": {"name": model_a_name, "version": model_a_version},
+        "model_b": {"name": model_b_name, "version": model_b_version}
+    }
+
+@app.post("/predict_survival_by_version")
+async def predict_survival_by_version(input: dict):
+    """
+    Predict using a specified model version or alias. Input must include 'model_name' and 'version_or_alias'.
+    """
+    try:
+        model_name = input.get("model_name")
+        version_or_alias = input.get("version_or_alias")
+        if not model_name or not version_or_alias:
+            raise HTTPException(status_code=400, detail="model_name and version_or_alias are required.")
+        model = mlflow.sklearn.load_model(f"models:/{model_name}@{version_or_alias}")
+        df = pd.DataFrame([{ 'age': input.get("Age"), 'fare': input.get("Fare"), 'sex': input.get("Sex"), 'sibsp': input.get("SibSp"), 'parch': input.get("Parch"), 'pclass': input.get("Pclass"), 'embarked': input.get("Embarked", 'S') }])
+        df['age'] = df['age'].fillna(df['age'].median())
+        df['fare'] = df['fare'].fillna(df['fare'].median())
+        df['sex'] = df['sex'].map({0: 0, 1: 1, 'male': 0, 'female': 1})
+        df['familysize'] = df['sibsp'] + df['parch'] + 1
+        df['is_alone'] = (df['familysize'] == 1).astype(int)
+        df['family_survival_rate'] = df['familysize'] / (df['familysize'] + 1)
+        df['fareperperson'] = df['fare'] / df['familysize']
+        df['fare_is_high'] = (df['fare'] > 75).astype(int)
+        df['is_child'] = (df['age'] < 16).astype(int)
+        df['is_elderly'] = (df['age'] > 60).astype(int)
+        df['age_bin'] = pd.cut(df['age'], bins=[0, 12, 18, 35, 60, 100], labels=False).astype(int)
+        df['family_with_child'] = ((df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        df['woman_with_child'] = ((df['sex'] == 1) & (df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+        df = pd.get_dummies(df, columns=['embarked', 'pclass'], drop_first=True)
+        for col in EXPECTED_FEATURES:
+            if col not in df.columns:
+                df[col] = 0
+        df = df[EXPECTED_FEATURES]
+        prediction = int(model.predict(df)[0])
+        return {"model_name": model_name, "version_or_alias": version_or_alias, "prediction": prediction}
+    except Exception as e:
+        logger.error(f"Prediction by version failed: {str(e)}")
+        traceback.print_exc()
+        raise HTTPException(status_code=400, detail=str(e))
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=8000)
+--- src/data.py ---
+
+"""
+data.py
+-------
+Titanic Data Loading, Preprocessing, and Feature Engineering Module
+
+This module provides functions for:
+- Loading raw Titanic data from CSV
+- Cleaning and preprocessing data
+- Feature engineering (family, fare, age, interaction features, etc.)
+- Splitting and balancing data (train/test split, scaling, SMOTE)
+
+Features:
+- Handles non-standard column names and missing values
+- Produces train/test sets ready for model training
+- Used by both the API and training scripts
+
+Dependencies:
+- pandas
+- numpy
+- scikit-learn
+- imbalanced-learn
+
+Usage:
+- Import and use:
+    from src.data import load_titanic_data
+    X_train, y_train, X_test, y_test, df = load_titanic_data('data/raw/train.csv')
+- Used internally by train.py and api.py
+"""
+
+import pandas as pd
+import numpy as np
+import logging
+from sklearn.model_selection import train_test_split
+from imblearn.over_sampling import SMOTE
+from sklearn.preprocessing import StandardScaler
+
+logger = logging.getLogger(__name__)
+
+def load_raw_data(file_path=None):
+    """
+    Load raw Titanic data from CSV.
+    
+    Args:
+        file_path: Optional path to train.csv. If not provided, uses default path.
+    
+    Returns:
+        DataFrame with raw data
+    """
+    if file_path is None:
+        file_path = "/opt/airflow/data/raw/train.csv"
+    logger.info(f"Reading CSV from {file_path}")
+    df = pd.read_csv(file_path)
+    logger.info(f"Loaded raw data columns: {df.columns.tolist()}")
+    
+    # Check for expected columns with different case or naming
+    if '2urvived' in df.columns and 'Survived' not in df.columns:
+        logger.info("Found '2urvived' column, will be renamed to 'survived'")
+    if 'sibsp' in df.columns and 'SibSp' not in df.columns:
+        logger.info("Found 'sibsp' column (lowercase)")
+        
+    return df
+
+def preprocess_data(df):
+    """
+    Clean data and apply feature engineering.
+    
+    Args:
+        df: Raw DataFrame
+    
+    Returns:
+        Preprocessed DataFrame
+    """
+    logger.info(f"Starting data preprocessing with columns: {df.columns.tolist()}")
+    
+    # Normalize column names (handle case sensitivity)
+    df.columns = [col.lower() for col in df.columns]
+    
+    # Rename columns if needed
+    column_mapping = {
+        'sibsp': 'sibsp',
+        'parch': 'parch',
+        '2urvived': 'survived'
+    }
+    df = df.rename(columns=column_mapping)
+    
+    # Check for required columns
+    required_columns = ['sibsp', 'parch', 'age', 'fare', 'sex', 'embarked', 'pclass']
+    missing_columns = [col for col in required_columns if col not in df.columns]
+    if missing_columns:
+        logger.error(f"Missing required columns: {missing_columns}")
+        raise KeyError(f"Missing required columns: {missing_columns}")
+    
+    # Clean data (avoid inplace operations)
+    df = df.copy()  # Ensure we work on a copy
+    df['age'] = df['age'].fillna(df['age'].median())
+    df['fare'] = df['fare'].fillna(df['fare'].median())
+    df['embarked'] = df['embarked'].astype(str).fillna('s')  # Ensure string type
+    
+    # Enhanced feature engineering
+    # Family features
+    df['familysize'] = df['sibsp'] + df['parch'] + 1
+    df['is_alone'] = (df['familysize'] == 1).astype(int)
+    df['family_survival_rate'] = df['familysize'] / (df['familysize'] + 1)  # Proxy for family survival chance
+    
+    # Fare features
+    df['fareperperson'] = df['fare'] / df['familysize']
+    df['fare_bin'] = pd.qcut(df['fare'], 4, labels=False)  # Quartile binning
+    df['fare_is_high'] = (df['fare'] > df['fare'].quantile(0.75)).astype(int)
+    
+    # Age features
+    df['is_child'] = (df['age'] < 16).astype(int)
+    df['is_elderly'] = (df['age'] > 60).astype(int)
+    df['age_bin'] = pd.cut(df['age'], bins=[0, 12, 18, 35, 60, 100], labels=False)
+    
+    # Interaction features
+    df['family_with_child'] = ((df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+    df['woman_with_child'] = ((df['sex'] == 1) & (df['is_child'] == 1) & (df['familysize'] > 1)).astype(int)
+    
+    # Handle sex column - check if it's already numeric
+    if df['sex'].dtype == 'object':
+        df['sex'] = df['sex'].map({'male': 0, 'female': 1})
+    
+    # One-hot encode categorical variables
+    df = pd.get_dummies(df, columns=['embarked', 'pclass'], drop_first=True)
+    
+    # Drop irrelevant columns
+    columns_to_drop = ['passengerid', 'name', 'ticket', 'cabin']
+    df = df.drop(columns=[col for col in columns_to_drop if col in df.columns])
+    
+    logger.info(f"Preprocessed columns: {df.columns.tolist()}")
+    return df
+
+def split_and_balance_data(df):
+    """
+    Split data into train/test sets, scale features, and apply SMOTE to training data.
+    
+    Args:
+        df: Preprocessed DataFrame with labels
+    
+    Returns:
+        Tuple of (X_train, y_train, X_test, y_test)
+    """
+    logger.info(f"Starting data split and balancing with columns: {df.columns.tolist()}")
+    
+    # Check for survived column
+    if 'survived' not in df.columns:
+        logger.error("Missing 'survived' column in DataFrame")
+        raise KeyError("Missing 'survived' column")
+    
+    # Separate features and target
+    X = df.drop('survived', axis=1)
+    y = df['survived']
+    
+    # Split data
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=0.2, random_state=42, stratify=y
+    )
+    
+    # Scale numerical features
+    numerical_cols = X_train.select_dtypes(include=['float64', 'int64']).columns
+    scaler = StandardScaler()
+    X_train[numerical_cols] = scaler.fit_transform(X_train[numerical_cols])
+    X_test[numerical_cols] = scaler.transform(X_test[numerical_cols])
+    
+    # Apply SMOTE to training data
+    smote = SMOTE(random_state=42)
+    X_train, y_train = smote.fit_resample(X_train, y_train)
+    
+    logger.info(f"Post-SMOTE training shapes: X_train={X_train.shape}, y_train={y_train.shape}")
+    return X_train, y_train, X_test, y_test
+
+def load_titanic_data(file_path):
+    """
+    Legacy wrapper for compatibility with existing code (e.g., API).
+    
+    Args:
+        file_path: Path to train.csv
+    
+    Returns:
+        Tuple (X_train, y_train, X_test, y_test, df)
+    """
+    df = load_raw_data(file_path)
+    preprocessed_df = preprocess_data(df)
+    X_train, y_train, X_test, y_test = split_and_balance_data(preprocessed_df)
+    return X_train, y_train, X_test, y_test, preprocessed_df
+--- src/train.py ---
+
+"""
+train.py
+--------
+Titanic Survival Model Training Module
+
+This module provides functions to train, evaluate, and version two types of models for Titanic survival prediction:
+- Model A: Ensemble (RandomForest, GradientBoosting, LogisticRegression)
+- Model B: Decision Tree (for A/B testing)
+
+Features:
+- Data loading, training, evaluation, and model versioning
+- Functions for both ensemble and decision tree models
+- Saves model artifacts and metadata for reproducibility
+
+Dependencies:
+- pandas
+- numpy
+- scikit-learn
+- joblib
+
+Usage:
+1. To train and version the ensemble model:
+   python train.py
+   (This will also train and version Model B)
+2. To use in Airflow or other scripts, import and call:
+   - train_and_evaluate_model, train_survival_model (ensemble)
+   - train_and_evaluate_model_b, train_survival_model_b (decision tree)
+"""
+import os
+import sys
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+import joblib
+import json
+import numpy as np
+import pandas as pd
+import logging
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, VotingClassifier
+from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score, roc_auc_score
+from sklearn.model_selection import GridSearchCV
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import StratifiedKFold
+from imblearn.over_sampling import SMOTE
+from sklearn.preprocessing import StandardScaler
+
+logger = logging.getLogger(__name__)
+
+def train_and_evaluate_model(X_train, y_train, X_test, y_test):
+    """
+    Train an ensemble model with optimized hyperparameters and evaluate performance.
+    
+    Args:
+        X_train, y_train: Training features and target
+        X_test, y_test: Test features and target
+    
+    Returns:
+        Tuple of (trained_model, accuracy, f1_score)
+    """
+    logger.info(f"Training with enhanced model on features: {X_train.columns.tolist()}")
+    
+    # Create base models
+    rf = RandomForestClassifier(
+        n_estimators=200, 
+        max_depth=10,
+        min_samples_split=5,
+        min_samples_leaf=2,
+        class_weight='balanced',
+        random_state=42
+    )
+    
+    gb = GradientBoostingClassifier(
+        n_estimators=200,
+        learning_rate=0.1,
+        max_depth=5,
+        subsample=0.8,
+        random_state=42
+    )
+    
+    lr = LogisticRegression(
+        C=1.0,
+        penalty='l2',
+        solver='liblinear',
+        class_weight='balanced',
+        random_state=42
+    )
+    
+    # Create voting ensemble
+    ensemble = VotingClassifier(
+        estimators=[
+            ('rf', rf),
+            ('gb', gb),
+            ('lr', lr)
+        ],
+        voting='soft'
+    )
+    
+    # Train the ensemble model
+    logger.info("Training ensemble model...")
+    ensemble.fit(X_train, y_train)
+    
+    # Make predictions
+    y_pred = ensemble.predict(X_test)
+    y_prob = ensemble.predict_proba(X_test)[:, 1]
+    
+    # Calculate metrics
+    accuracy = accuracy_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred, average='binary')
+    precision = precision_score(y_test, y_pred, average='binary')
+    recall = recall_score(y_test, y_pred, average='binary')
+    roc_auc = roc_auc_score(y_test, y_prob)
+    
+    # Log all metrics
+    logger.info(f"Test Accuracy: {accuracy:.4f}")
+    logger.info(f"Test F1 Score: {f1:.4f}")
+    logger.info(f"Test Precision: {precision:.4f}")
+    logger.info(f"Test Recall: {recall:.4f}")
+    logger.info(f"Test ROC AUC: {roc_auc:.4f}")
+    
+    return ensemble, accuracy, f1
+
+def save_versioned_model(model, metrics, model_path, version):
+    """
+    Save model with versioned filename and update metadata.
+    
+    Args:
+        model: Trained model
+        metrics: Dict with 'accuracy' and 'f1'
+        model_path: Path to save versioned model
+        version: Timestamp for versioning
+    """
+    logger.info(f"Saving model to {model_path}")
+    
+    os.makedirs(os.path.dirname(model_path), exist_ok=True)
+    joblib.dump(model, model_path)
+    
+    # Update metadata
+    metadata_path = os.path.join(os.path.dirname(model_path), 'model_metadata.json')
+    metadata = {}
+    if os.path.exists(metadata_path):
+        with open(metadata_path, 'r') as f:
+            metadata = json.load(f)
+    
+    metadata[version] = {
+        'model_path': model_path,
+        'accuracy': metrics['accuracy'],
+        'f1_score': metrics['f1'],
+        'timestamp': version
+    }
+    
+    with open(metadata_path, 'w') as f:
+        json.dump(metadata, f, indent=2)
+    logger.info(f"Updated model metadata at {metadata_path}")
+
+def train_model(X_train, y_train, X_test, y_test, model_path=None):
+    """
+    Legacy wrapper for compatibility with existing code.
+    
+    Args:
+        X_train, y_train, X_test, y_test: Training and test data
+        model_path: Optional path to save model
+    
+    Returns:
+        Tuple (model, accuracy, f1)
+    """
+    model, accuracy, f1 = train_and_evaluate_model(X_train, y_train, X_test, y_test)
+    if model_path:
+        version = os.path.basename(model_path).replace('survival_model_', '').replace('.pkl', '')
+        save_versioned_model(model, {'accuracy': accuracy, 'f1': f1}, model_path, version)
+    return model, accuracy, f1
+
+def train_survival_model(X_train=None, y_train=None, X_test=None, y_test=None, save_version=False):
+    """
+    Wrapper for manual training with optional versioning.
+    
+    Args:
+        X_train, y_train, X_test, y_test: Optional data; loads from CSV if None
+        save_version: Whether to save a versioned model
+    
+    Returns:
+        Tuple (model, accuracy, f1)
+    """
+    from src.data import load_titanic_data
+    import datetime
+    
+    if X_train is None:
+        X_train, y_train, X_test, y_test, _ = load_titanic_data('data/raw/train.csv')
+    
+    model, accuracy, f1 = train_and_evaluate_model(X_train, y_train, X_test, y_test)
+    
+    if save_version:
+        # Create version string using current timestamp
+        version = datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+        model_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models')
+        os.makedirs(model_dir, exist_ok=True)
+        model_path = os.path.join(model_dir, f'survival_model_{version}.pkl')
+        
+        # Save versioned model
+        save_versioned_model(model, {'accuracy': accuracy, 'f1': f1}, model_path, version)
+        logger.info(f"Saved versioned model to {model_path}")
+        
+        # Clean up any temporary files that might exist
+        model_tmp_path = os.path.join(model_dir, 'model_tmp.pkl')
+        metrics_path = os.path.join(model_dir, 'metrics_tmp.json')
+        
+        if os.path.exists(model_tmp_path):
+            os.remove(model_tmp_path)
+            logger.info(f"Removed temporary model file: {model_tmp_path}")
+        
+        if os.path.exists(metrics_path):
+            os.remove(metrics_path)
+            logger.info(f"Removed temporary metrics file: {metrics_path}")
+    
+    return model, accuracy, f1
+
+def train_and_evaluate_model_b(X_train, y_train, X_test, y_test):
+    """
+    Train a simple Decision Tree model and evaluate performance (Model B).
+    Args:
+        X_train, y_train: Training features and target
+        X_test, y_test: Test features and target
+    Returns:
+        Tuple of (trained_model, accuracy, f1_score)
+    """
+    logger.info(f"Training Decision Tree model (Model B) on features: {X_train.columns.tolist()}")
+    dt = DecisionTreeClassifier(
+        max_depth=5,
+        min_samples_split=4,
+        min_samples_leaf=2,
+        class_weight='balanced',
+        random_state=42
+    )
+    dt.fit(X_train, y_train)
+    y_pred = dt.predict(X_test)
+    if hasattr(dt, 'predict_proba'):
+        y_prob = dt.predict_proba(X_test)[:, 1]
+    else:
+        y_prob = y_pred
+    accuracy = accuracy_score(y_test, y_pred)
+    f1 = f1_score(y_test, y_pred, average='binary')
+    precision = precision_score(y_test, y_pred, average='binary')
+    recall = recall_score(y_test, y_pred, average='binary')
+    roc_auc = roc_auc_score(y_test, y_prob)
+    logger.info(f"[Model B] Test Accuracy: {accuracy:.4f}")
+    logger.info(f"[Model B] Test F1 Score: {f1:.4f}")
+    logger.info(f"[Model B] Test Precision: {precision:.4f}")
+    logger.info(f"[Model B] Test Recall: {recall:.4f}")
+    logger.info(f"[Model B] Test ROC AUC: {roc_auc:.4f}")
+    return dt, accuracy, f1
+
+def save_versioned_model_b(model, metrics, model_path, version):
+    """
+    Save Model B (Decision Tree) with versioned filename and update metadata.
+    Args:
+        model: Trained model
+        metrics: Dict with 'accuracy' and 'f1'
+        model_path: Path to save versioned model
+        version: Timestamp for versioning
+    """
+    logger.info(f"Saving Model B to {model_path}")
+    os.makedirs(os.path.dirname(model_path), exist_ok=True)
+    joblib.dump(model, model_path)
+    # Update metadata (separate file for Model B)
+    metadata_path = os.path.join(os.path.dirname(model_path), 'model_b_metadata.json')
+    metadata = {}
+    if os.path.exists(metadata_path):
+        with open(metadata_path, 'r') as f:
+            metadata = json.load(f)
+    metadata[version] = {
+        'model_path': model_path,
+        'accuracy': metrics['accuracy'],
+        'f1_score': metrics['f1'],
+        'timestamp': version
+    }
+    with open(metadata_path, 'w') as f:
+        json.dump(metadata, f, indent=2)
+    logger.info(f"Updated Model B metadata at {metadata_path}")
+
+def train_survival_model_b(X_train=None, y_train=None, X_test=None, y_test=None, save_version=False):
+    """
+    Wrapper for manual training of Model B (Decision Tree) with optional versioning.
+    Args:
+        X_train, y_train, X_test, y_test: Optional data; loads from CSV if None
+        save_version: Whether to save a versioned model
+    Returns:
+        Tuple (model, accuracy, f1)
+    """
+    from src.data import load_titanic_data
+    import datetime
+    if X_train is None:
+        X_train, y_train, X_test, y_test, _ = load_titanic_data('data/raw/train.csv')
+    model, accuracy, f1 = train_and_evaluate_model_b(X_train, y_train, X_test, y_test)
+    if save_version:
+        version = datetime.datetime.now().strftime('%Y-%m-%dT%H:%M:%S')
+        model_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'models')
+        os.makedirs(model_dir, exist_ok=True)
+        model_path = os.path.join(model_dir, f'survival_model_b_{version}.pkl')
+        save_versioned_model_b(model, {'accuracy': accuracy, 'f1': f1}, model_path, version)
+        logger.info(f"Saved versioned Model B to {model_path}")
+        # Clean up any temporary files that might exist
+        model_tmp_path = os.path.join(model_dir, 'model_b_tmp.pkl')
+        metrics_path = os.path.join(model_dir, 'metrics_b_tmp.json')
+        if os.path.exists(model_tmp_path):
+            os.remove(model_tmp_path)
+            logger.info(f"Removed temporary Model B file: {model_tmp_path}")
+        if os.path.exists(metrics_path):
+            os.remove(metrics_path)
+            logger.info(f"Removed temporary Model B metrics file: {metrics_path}")
+    return model, accuracy, f1
+
+def cross_validate_model(df, model_type='ensemble', k=5):
+    """
+    Perform k-fold cross-validation using the specified model type.
+    Args:
+        df: Preprocessed DataFrame (with 'survived' column)
+        model_type: 'ensemble' or 'decision_tree'
+        k: Number of folds
+    Returns:
+        Dict with average metrics across folds
+    """
+    X = df.drop('survived', axis=1)
+    y = df['survived']
+    skf = StratifiedKFold(n_splits=k, shuffle=True, random_state=42)
+    metrics = {'accuracy': [], 'f1': []}
+
+    for train_idx, test_idx in skf.split(X, y):
+        X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
+        y_train, y_test = y.iloc[train_idx], y.iloc[test_idx]
+
+        # Scale numerical features
+        numerical_cols = X_train.select_dtypes(include=['float64', 'int64']).columns
+        scaler = StandardScaler()
+        X_train[numerical_cols] = scaler.fit_transform(X_train[numerical_cols])
+        X_test[numerical_cols] = scaler.transform(X_test[numerical_cols])
+
+        # Apply SMOTE to training data
+        smote = SMOTE(random_state=42)
+        X_train_res, y_train_res = smote.fit_resample(X_train, y_train)
+
+        if model_type == 'ensemble':
+            model, acc, f1 = train_and_evaluate_model(X_train_res, y_train_res, X_test, y_test)
+        else:
+            model, acc, f1 = train_and_evaluate_model_b(X_train_res, y_train_res, X_test, y_test)
+
+        metrics['accuracy'].append(acc)
+        metrics['f1'].append(f1)
+
+    avg_metrics = {k: np.mean(v) for k, v in metrics.items()}
+    print(f"Average metrics over {k} folds for {model_type}: {avg_metrics}")
+    return avg_metrics
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="Titanic Survival Model Training")
+    parser.add_argument('--kfold', action='store_true', help='Run k-fold cross-validation')
+    parser.add_argument('--model', type=str, default='ensemble', choices=['ensemble', 'decision_tree'], help='Model type for k-fold')
+    parser.add_argument('--k', type=int, default=5, help='Number of folds for k-fold CV')
+    args = parser.parse_args()
+
+    if args.kfold:
+        from src.data import load_raw_data, preprocess_data
+        df = preprocess_data(load_raw_data('data/raw/train.csv'))
+        cross_validate_model(df, model_type=args.model, k=args.k)
+    else:
+        logger.info("Training enhanced survival model manually...")
+        train_survival_model(save_version=True)
+        logger.info("Manual training complete with enhanced ensemble model.")
+        logger.info("Training Decision Tree model (Model B) manually...")
+        train_survival_model_b(save_version=True)
+        logger.info("Manual training complete with Decision Tree model (Model B).")
+--- models/ directory tree ---
+
+models
+├── survival_model_2025-07-02T09:18:03.pkl
+├── survival_model_2025-07-02T10:41:14.pkl
+├── survival_model_2025-07-02T11:14:27.pkl
+├── survival_model_2025-07-02T11:15:18.pkl
+├── survival_model_2025-07-02T11:17:42.pkl
+├── survival_model_2025-07-02T11:18:13.pkl
+├── survival_model_2025-07-02T11:22:06.pkl
+├── survival_model_2025-07-02T14:53:54.pkl
+├── survival_model_b_2025-07-02T09:18:03.pkl
+├── survival_model_b_2025-07-02T10:41:14.pkl
+├── survival_model_b_2025-07-02T11:14:27.pkl
+├── survival_model_b_2025-07-02T11:15:18.pkl
+├── survival_model_b_2025-07-02T11:17:42.pkl
+├── survival_model_b_2025-07-02T11:18:13.pkl
+├── survival_model_b_2025-07-02T11:22:06.pkl
+└── survival_model_b_2025-07-02T14:53:54.pkl
+
+0 directories, 16 files
+
+--- config/ directory tree ---
+
+config
+
+0 directories, 0 files
+
+--- plugins/ directory tree ---
+
+plugins
+
+0 directories, 0 files
+
+--- data/ directory tree ---
+
+data
+├── processed
+│   ├── preprocessed_df.pkl
+│   ├── raw_df.pkl
+│   ├── X_test.pkl
+│   ├── X_train.pkl
+│   ├── y_test.pkl
+│   └── y_train.pkl
+└── raw
+    ├── groundtruth.csv
+    ├── predictions.csv
+    └── train.csv
+
+2 directories, 9 files
+
+--- logs/ directory tree ---
+
+logs
+├── dag_id=promote_latest_models
+│   ├── run_id=manual__2025-07-02T16:58:44.608908+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:01:16.447677+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:16:24.519734+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:17:06.775482+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:27:58.266851+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:30:44.893136+00:00
+│   │   └── task_id=promote_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-03T08:39:32.506834+00:00
+│   │   ├── task_id=promote_ensemble_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=promote_random_forest_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-03T08:40:00.089897+00:00
+│   │   ├── task_id=promote_ensemble_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=promote_random_forest_model
+│   │       └── attempt=1.log
+│   └── run_id=manual__2025-07-03T08:42:32.805573+00:00
+│       ├── task_id=promote_ensemble_model
+│       │   └── attempt=1.log
+│       └── task_id=promote_random_forest_model
+│           └── attempt=1.log
+├── dag_id=titanic_pipeline
+│   ├── run_id=manual__2025-07-02T09:09:19.746154+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   ├── attempt=1.log
+│   │   │   └── attempt=2.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T09:12:39.651834+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T09:18:03.249545+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   ├── attempt=1.log
+│   │   │   └── attempt=2.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       ├── attempt=1.log
+│   │       └── attempt=2.log
+│   ├── run_id=manual__2025-07-02T10:41:14.753679+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T11:14:27.263893+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   ├── attempt=1.log
+│   │   │   └── attempt=2.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       ├── attempt=1.log
+│   │       └── attempt=2.log
+│   ├── run_id=manual__2025-07-02T11:15:18.787683+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   ├── attempt=1.log
+│   │   │   └── attempt=2.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T11:17:42.255238+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T11:18:13.806511+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T11:22:06.327215+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T14:53:54.605811+00:00
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=save_versioned_model_b
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_evaluate_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_evaluate_model_b
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T15:04:53.772424+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   └── task_id=split_and_balance_data
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T15:18:11.004489+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T16:57:59.370675+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-02T17:29:14.302204+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_ensemble_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-03T07:56:00.131305+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_register_final_ensemble_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_random_forest_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-03T08:32:58.134693+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_register_final_ensemble_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_random_forest_model
+│   │       └── attempt=1.log
+│   ├── run_id=manual__2025-07-03T08:40:57.715604+00:00
+│   │   ├── task_id=kfold_cross_validation_decision_tree
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=kfold_cross_validation_ensemble
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=load_raw_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=preprocess_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=split_and_balance_data
+│   │   │   └── attempt=1.log
+│   │   ├── task_id=train_and_register_final_ensemble_model
+│   │   │   └── attempt=1.log
+│   │   └── task_id=train_and_register_final_random_forest_model
+│   │       └── attempt=1.log
+│   └── run_id=scheduled__2025-07-01T00:00:00+00:00
+│       ├── task_id=kfold_cross_validation_decision_tree
+│       │   └── attempt=1.log
+│       ├── task_id=kfold_cross_validation_ensemble
+│       │   └── attempt=1.log
+│       ├── task_id=load_raw_data
+│       │   └── attempt=1.log
+│       ├── task_id=preprocess_data
+│       │   └── attempt=1.log
+│       ├── task_id=save_versioned_model
+│       │   └── attempt=1.log
+│       ├── task_id=save_versioned_model_b
+│       │   ├── attempt=1.log
+│       │   └── attempt=2.log
+│       ├── task_id=split_and_balance_data
+│       │   └── attempt=1.log
+│       ├── task_id=train_and_evaluate_model
+│       │   └── attempt=1.log
+│       └── task_id=train_and_evaluate_model_b
+│           └── attempt=1.log
+├── dag_processor_manager
+│   └── dag_processor_manager.log
+└── scheduler
+    ├── 2025-06-30
+    │   └── titanic_ml_pipeline.py.log
+    ├── 2025-07-01
+    │   └── titanic_ml_pipeline.py.log
+    ├── 2025-07-02
+    │   ├── promote_latest_models.py.log
+    │   └── titanic_ml_pipeline.py.log
+    ├── 2025-07-03
+    │   ├── promote_latest_models.py.log
+    │   └── titanic_ml_pipeline.py.log
+    └── latest -> 2025-07-03
+
+173 directories, 151 files
